@@ -314,7 +314,8 @@ function genOak(seed, P, birch) {
   for (let j = 1; j < N;) { const j1 = Math.min(N, j + 2 + Math.floor(r() * 5)), pts = []; for (let q = j; q <= j1; q++) pts.push(cx[q] + hw[q] * .8, Yj(q)); d.s(pts, sp * .45, 'lit', .5, 4); j = j1 + 1 + Math.floor(r() * 3); }
 
   // větve – rekurzivně, tahy se zužují, na konci jemné větvičky perem
-  const lim = (x, y, a, len, wid, dep) => {
+  const sways = [], perches = [];
+  const lim = (D, x, y, a, len, wid, dep, perch) => {
     const steps = Math.max(3, Math.round(len / 6)), st = len / steps;
     const pts = [x, y], ws = [wid], as = [a];
     const curl = RR(-.05, .05), up = RR(.03, .08);
@@ -323,27 +324,29 @@ function genOak(seed, P, birch) {
       x += Math.sin(a) * st; y -= Math.cos(a) * st;
       pts.push(x, y); ws.push(wid * (1 - i / steps * .85)); as.push(a);
     }
-    if (wid < 1.1) d.s(pts, Math.max(.45, wid * .9), 'ink', .9, 6);
+    if (wid < 1.1) D.s(pts, Math.max(.45, wid * .9), 'ink', .9, 6);
     else {
       const [A, B] = taperPoly(pts, ws);
-      d.f(A.concat(revPts(B)), wid > 5 ? 'shade' : 'ink', 1, 5);
+      D.f(A.concat(revPts(B)), wid > 5 ? 'shade' : 'ink', 1, 5);
       if (wid > 3.5) {
         let ay = 0, by = 0; for (let i = 1; i < A.length; i += 2) { ay += A[i]; by += B[i]; }
         const upE = ay < by ? A : B, loE = ay < by ? B : A;
-        d.s(upE, Math.max(.4, wid * .12), 'lit', .45, 7); d.s(loE, Math.max(.5, wid * .16), 'ink', .9, 7);
+        D.s(upE, Math.max(.4, wid * .12), 'lit', .45, 7); D.s(loE, Math.max(.5, wid * .16), 'ink', .9, 7);
       }
     }
+    // místo, kde může sedět sova (vodorovnější a dost silný úsek větve)
+    if (perch && dep >= 1) for (let i = 1; i < steps; i++) if (Math.abs(Math.sin(as[i])) > .78 && ws[i] > 1.3 && r() < .4) { perches.push(pts[i * 2], pts[i * 2 + 1] - ws[i] * .45); break; }
     if (dep > 0) {
       const nc = len > 30 ? 2 + (r() < .45 ? 1 : 0) : 1 + (r() < .5 ? 1 : 0);
       let sd = r() < .5 ? 1 : -1;
       for (let c = 0; c < nc; c++) {
         const t = RR(.3, .92), idx = Math.max(1, Math.min(steps, Math.round(t * steps)));
-        lim(pts[idx * 2], pts[idx * 2 + 1], as[idx] + sd * RR(.35, .85), len * RR(.4, .65) * (1 - t * .25), ws[idx] * RR(.5, .75), dep - 1);
+        lim(D, pts[idx * 2], pts[idx * 2 + 1], as[idx] + sd * RR(.35, .85), len * RR(.4, .65) * (1 - t * .25), ws[idx] * RR(.5, .75), dep - 1, perch);
         sd = -sd;
       }
     } else {
       const nt = 1 + Math.floor(r() * 3);
-      for (let q = 0; q < nt; q++) { const aa = a + RR(-.7, .7), l = len * RR(.25, .55); d.s([x, y, x + Math.sin(aa) * l, y - Math.cos(aa) * l], .45, 'ink', .8, 6); }
+      for (let q = 0; q < nt; q++) { const aa = a + RR(-.7, .7), l = len * RR(.25, .55); D.s([x, y, x + Math.sin(aa) * l, y - Math.cos(aa) * l], .45, 'ink', .8, 6); }
     }
   };
   const nlim = (birch ? 3 : [2, 3, 4, 5, 4][P.li]) + Math.floor(r() * 3);
@@ -351,7 +354,11 @@ function genOak(seed, P, birch) {
   for (let q = 0; q < nlim; q++) {
     const kk = RR(birch ? .4 : .3, .97), [c, h] = at(kk);
     const len = Math.min(P.spread, hw0 * RR(2.6, 5.4) * (1.05 - kk * .35)) * (birch ? .75 : 1);
-    lim(c + side * h * .55, -kk * Ht, side * RR(.5, 1.2) * (birch ? .75 : 1), len, h * 2 * RR(.1, .2), P.li >= 2 ? 3 : 2);
+    const x0 = c + side * h * .55, y0 = -kk * Ht, ang = side * RR(.5, 1.2) * (birch ? .75 : 1), wid0 = h * 2 * RR(.1, .2), dep = P.li >= 2 ? 3 : 2;
+    if (P.li >= 1 && r() < .45) {   // větev, která se ve větru pohupuje (samostatný sprite s osou u kmene)
+      const sd = new Drw(); lim(sd, x0, y0, ang, len, wid0, dep, false);
+      sways.push({ d: sd, px: x0, py: y0, amp: RR(.012, .03) * clamp(6 / wid0, .5, 1.6), fr: RR(.6, 1.2), ph: RR(0, 6.28) });
+    } else lim(d, x0, y0, ang, len, wid0, dep, true);
     side = r() < .75 ? -side : side;
   }
   // suché pahýly nízko na kmeni
@@ -364,7 +371,7 @@ function genOak(seed, P, birch) {
     d.f(A.concat(revPts(B)), 'ink', 1, 5);
     if (r() < .5) d.s([ex, ey, ex + s * len * .2, ey + len * RR(.3, .7)], .5, 'ink', .8, 6);
   }
-  return { d, prof: { Ht, n: N, cx, hw, occ: hw } };
+  return { d, prof: { Ht, n: N, cx, hw, occ: hw }, sways, perches };
 }
 
 /* smrk; far = celá silueta i se špičkou (vzdálené vrstvy) */
@@ -378,7 +385,7 @@ function genSpruce(seed, P, far) {
   const cw = k => k < kb ? 0 : Wmax * Math.pow(Math.max(0, 1 - (k - kb) / (apex - kb)), .9);
   const ctr = k => lean * k, thw = k => hwT * (1 - .8 * k / apex);
   const N = 24, cx = new Float32Array(N + 1), hw = new Float32Array(N + 1), occ = new Float32Array(N + 1);
-  for (let j = 0; j <= N; j++) { const k = j / N; cx[j] = ctr(k); hw[j] = thw(k); occ[j] = Math.max(hw[j], cw(k) * .6); }
+  for (let j = 0; j <= N; j++) { const k = j / N; cx[j] = ctr(k); hw[j] = thw(k); occ[j] = Math.max(hw[j] * 1.3, cw(k) * .28); }
   // kmen
   const A = [], B = [];
   for (let j = 0; j <= N; j++) { const k = j / N, y = j === 0 ? 3 : -k * Htree; A.push(ctr(k) - thw(k), y); B.push(ctr(k) + thw(k), y); }
@@ -395,6 +402,7 @@ function genSpruce(seed, P, far) {
     if (r() < .6) { const t = RR(.3, .8), px = lerp(x, ex, t), py = lerp(y, ey, t), a2 = a + s * RR(-.6, .6); d.s([px, py, px + Math.sin(a2) * len * .4, py - Math.cos(a2) * len * .4], .45, 'ink', .7, 2); }
   }
   // patra větví: převislé větve, pod nimi hmota jehličí, přes ni tahy perem
+  const perches = [];
   const stepY = Math.max(far ? 2.2 : 3.5, Htree * RR(.014, .022));
   const kTop = Math.min(1, apex);
   for (let y = kb * Htree; y < kTop * Htree; y += stepY * RR(.5, 1.1)) {
@@ -410,6 +418,7 @@ function genSpruce(seed, P, far) {
       top.push(x, yy - L * .015); bot.push(x, yy + thick * (1 - .7 * t) * (1 + jag[i] * .45));
     }
     d.f(top.concat(revPts(bot)), 'shade', far ? .78 : .5, 1);
+    if (r() < .1 && L > 6) { const t = RR(.25, .55); perches.push(bx + side * L * t, yAt(t) - L * .015); }
     d.s(top, Math.max(.5, hwT * .14 * (1 - k * .6)), 'ink', .9, 3);
     // jehličí: krátké převislé tahy různých směrů
     const ns = far ? 1.7 : 1.5;
@@ -437,7 +446,7 @@ function genSpruce(seed, P, far) {
     d.s([tx, ty - 2, tx, ty + Htree * .06], .8, 'ink', .9, 3);
     for (let q = 0; q < 4; q++) { const yy = ty + q * Htree * .012, l = 1.5 + q; d.s([tx, yy, tx - l, yy + l], .5, 'ink', .8, 3); d.s([tx, yy, tx + l, yy + l], .5, 'ink', .8, 3); }
   }
-  return { d, prof: { Ht: Htree, n: N, cx, hw, occ } };
+  return { d, prof: { Ht: Htree, n: N, cx, hw, occ }, sways: [], perches };
 }
 
 /* jemné větvení jen tahy (keře, větvičky) */
@@ -540,13 +549,13 @@ function renderDrw(d, sc, mir, pal) {
 
 /* ---------------- vrstvy lesa ---------------- */
 const LAYER_DEF = [
-  { f: .22, g: .60, w: [3.5, 7], dens: 8, kinds: [['spruceFar', .8, 8], ['oak', .2, 3]], props: [], propDens: 0, grass: 0, gh: 0, gw: 0, bump: .5, spread: 35, deerSc: 0 },
-  { f: .40, g: .645, w: [6, 12], dens: 6, kinds: [['spruceFar', .5, 6], ['oak', .35, 4], ['birch', .15, 2]], props: [['fern', 2], ['bush', 2]], propDens: 2.5, grass: .05, gh: 4, gw: .8, bump: .7, spread: 60, deerSc: 20 },
-  { f: .62, g: .70, w: [11, 21], dens: 5, kinds: [['oak', .5, 6], ['birch', .15, 2], ['spruce', .35, 4]], props: [['fern', 2], ['bush', 2], ['stump', 1], ['log', 1], ['rock', 1]], propDens: 2.5, grass: .07, gh: 8, gw: 1, bump: .9, spread: 105, deerSc: 31 },
-  { f: 1.0, g: .78, w: [19, 34], dens: 3.3, kinds: [['oak', .55, 6], ['birch', .12, 2], ['spruce', .33, 4]], props: [['fern', 3], ['bush', 2], ['stump', 1], ['log', 1], ['rock', 1]], propDens: 2.2, grass: .09, gh: 14, gw: 1.3, bump: 1.2, spread: 165, deerSc: 50 },
-  { f: 1.55, g: .90, w: [42, 78], dens: 1.4, kinds: [['oak', .7, 5], ['spruce', .3, 3]], props: [['fern', 2], ['bush', 2], ['stump', 1], ['rock', 1]], propDens: 1.4, grass: .1, gh: 30, gw: 2, bump: 1.6, spread: 210, deerSc: 0 },
+  { f: .22, g: .60, w: [3.5, 7], dens: 8, kinds: [['spruceFar', .8, 8], ['oak', .2, 3]], props: [], propDens: 0, grass: 0, gh: 0, gw: 0, bump: .5, spread: 35, deerSc: 0, owlSc: 0 },
+  { f: .40, g: .645, w: [6, 12], dens: 6, kinds: [['spruceFar', .5, 6], ['oak', .35, 4], ['birch', .15, 2]], props: [['fern', 2], ['bush', 2]], propDens: 2.5, grass: .05, gh: 4, gw: .8, bump: .7, spread: 60, deerSc: 20, owlSc: 11 },
+  { f: .62, g: .70, w: [11, 21], dens: 5, kinds: [['oak', .5, 6], ['birch', .15, 2], ['spruce', .35, 4]], props: [['fern', 2], ['bush', 2], ['stump', 1], ['log', 1], ['rock', 1]], propDens: 2.5, grass: .07, gh: 8, gw: 1, bump: .9, spread: 105, deerSc: 31, owlSc: 17 },
+  { f: 1.0, g: .78, w: [19, 34], dens: 3.3, kinds: [['oak', .55, 6], ['birch', .12, 2], ['spruce', .33, 4]], props: [['fern', 3], ['bush', 2], ['stump', 1], ['log', 1], ['rock', 1]], propDens: 2.2, grass: .09, gh: 14, gw: 1.3, bump: 1.2, spread: 165, deerSc: 50, owlSc: 26 },
+  { f: 1.55, g: .90, w: [42, 78], dens: 1.4, kinds: [['oak', .7, 5], ['spruce', .3, 3]], props: [['fern', 2], ['bush', 2], ['stump', 1], ['rock', 1]], propDens: 1.4, grass: .1, gh: 30, gw: 2, bump: 1.6, spread: 210, deerSc: 82, owlSc: 0 },
 ];
-const GL = 2;                      // vrstva se strašidlem
+const GL = 2;                      // základní vrstva se strašidlem (od vyšších úrovní i vzdálenější)
 const PROP_B = [0, 8, 14, 24, 46];
 const SPR_CAP = [1, 1.25, 1.5, 1.25, 1];
 const CLEAR_PH = 1.3;
@@ -623,7 +632,11 @@ async function buildForest() {
     for (let vi = 0; vi < ly.varKinds.length; vi++) {
       const old = ly.vars[vi];
       const g = (!needGeom && old && old.d) ? old : { kind: ly.varKinds[vi], ...genVariant(li, vi, ly.varKinds[vi]) };
-      out[li].push({ kind: g.kind, d: g.d, prof: g.prof, spr: renderDrw(g.d, sc, mir, pals[li]) });
+      const spr = renderDrw(g.d, sc, mir, pals[li]);
+      const sw = (g.sways || []).map(o => ({ d: o.d, px: o.px, py: o.py, amp: o.amp, fr: o.fr, ph: o.ph, spr: renderDrw(o.d, sc, mir, pals[li]) }));
+      let bx0 = spr.ox, bx1 = spr.ox + spr.w;
+      for (const o of sw) { bx0 = Math.min(bx0, o.spr.ox - 12); bx1 = Math.max(bx1, o.spr.ox + o.spr.w + 12); }
+      out[li].push({ kind: g.kind, d: g.d, prof: g.prof, sways: sw, perches: g.perches || null, spr, bx0, bx1 });
       done++;
       if (performance.now() - t0 > 28) {
         await nextFrame(); if (tok !== buildToken) return;
@@ -653,10 +666,25 @@ let camX = 0, vel = 0, time = 0;
 let running = false, started = false, score = 0, level = 0;
 let prox = 0, debug = false;
 const fx = [];
-const ghost = { tree: 0, side: 1, yh: .2, state: 'hidden', t: 0, timeLeft: 7, fleeDir: 1, blinkT: 2, blink: 0, ex: -999, ey: -999, edge: 0, occl: false };
-const roundTime = () => Math.max(CFG.minTime, CFG.baseTime - level * CFG.timeStep);
-const eyeAlpha = () => Math.max(.4, .7 - level * .03);
-const eyeSize = () => Math.max(.7, 1 - level * .04);
+const ghost = { li: GL, peekHidden: false, peekT: 3, tree: 0, side: 1, yh: .2, state: 'hidden', t: 0, timeLeft: 7, fleeDir: 1, blinkT: 2, blink: 0, ex: -999, ey: -999, edge: 0, occl: false };
+/* úrovně: 15 stupňů, po 3 chyceních se postoupí; na 15. úrovni se obtížnost už nemění */
+const MAX_LEVEL = 15;
+function LVL(lv = level) {
+  const i = clamp(lv, 0, MAX_LEVEL - 1), t = i / (MAX_LEVEL - 1);
+  return {
+    time: lerp(7, 2.8, t),                              // čas na nalezení (běží jen když jsou očka vidět)
+    eye: lerp(1, .62, t), alpha: lerp(.7, .4, t),       // velikost a sytost oček
+    blinkGap: [lerp(1.8, 1.1, t), lerp(5, 3, t)], blinkDur: lerp(.13, .32, t),
+    peek: i >= 5 ? lerp(.2, .45, (i - 5) / (MAX_LEVEL - 6)) : 0,   // jak často se schová celé za kmen
+    flee: [lerp(2.2, 3.2, t), lerp(5.2, 7.5, t)],      // jak daleko uteče (obrazovky)
+    yh: [lerp(.08, .04, t), lerp(.32, .42, t)],         // výška oček nad zemí
+    farProb: i >= 9 ? lerp(.25, .45, (i - 9) / (MAX_LEVEL - 10)) : 0,   // šance, že se schová do vzdálenější vrstvy
+    owls: i >= 6 ? 2 : 1,                               // sovy-návnady
+  };
+}
+const roundTime = () => LVL().time;
+const eyeAlpha = () => LVL().alpha;
+const eyeSize = () => LVL().eye * (ghost.li === 1 ? .8 : 1);
 const deer = { state: 'none', li: 2, u: 0, face: 1, t: 0, look: 0, head: 0, headTarget: 0, nextHead: 3, earT: 0, nextSpawn: rand(10, 20), run: 0, ph: 0, vx: 0, sx: -9999, sy: 0, sc: 0, alertDur: .7 };
 
 /* ---------------- velikost & styl ---------------- */
@@ -714,14 +742,43 @@ function profAt(ly, it, sx, y) {
 
 /* ---------------- strašidlo ---------------- */
 function ghostAnchor() {
-  const ly = layers[GL], it = ly.trees[ghost.tree] || ly.trees[0];
+  const ly = layers[ghost.li], it = ly.trees[ghost.tree] || ly.trees[0];
   const sx = itemX(it, ly), g = ly.gy + it.g0 * S, y = g - ghost.yh * H;
   const q = profAt(ly, it, sx, y) || { cx: sx, hw: 0 };
   return { sx, y, edge: q.cx + ghost.side * q.hw };
 }
+function occludedAt(li0, xs, y, pad) {   // zakrývá bod (body) některý bližší kmen nebo smrk?
+  for (let li = li0 + 1; li < layers.length; li++) {
+    const ly = layers[li];
+    for (const it of ly.items) {
+      if (!it.tree) continue;
+      const sx = itemX(it, ly);
+      if (Math.abs(sx - W / 2) > W) continue;
+      const q = profAt(ly, it, sx, y);
+      if (!q || !q.ok) continue;
+      if (xs.some(x => Math.abs(x - q.cx) < q.occ + pad)) return true;
+    }
+  }
+  return false;
+}
+/* přesná kontrola podle skutečně nakreslených bližších vrstev (větve, keře, srnka…) */
+const probeCv = mkCanvas(1, 1), probeCtx = probeCv.getContext('2d', { willReadFrequently: true });
+function pixelOccluded(li0, xs, y) {
+  for (let li = li0 + 1; li < layers.length; li++) {
+    const ly = layers[li]; let all = true;
+    for (const x of xs) {
+      const px = Math.floor(x * ly.sc), py = Math.floor(y * ly.sc);
+      if (px < 0 || py < 0 || px >= ly.cv.width || py >= ly.cv.height) { all = false; break; }
+      probeCtx.clearRect(0, 0, 1, 1); probeCtx.drawImage(ly.cv, px, py, 1, 1, 0, 0, 1, 1);
+      if (probeCtx.getImageData(0, 0, 1, 1).data[3] < 170) { all = false; break; }
+    }
+    if (all) return true;
+  }
+  return false;
+}
 function eyesOccluded() {
   const pts = [ghost.edge + ghost.side * 1.5 * S, ghost.edge + ghost.side * 6.5 * S];
-  for (let li = GL + 1; li < layers.length; li++) {
+  for (let li = ghost.li + 1; li < layers.length; li++) {
     const ly = layers[li];
     for (const it of ly.items) {
       if (!it.tree) continue;
@@ -778,16 +835,16 @@ function drawGhostAnim(a) {
   }
 }
 function relocate(dir) {
-  const ly = layers[GL], cur = camX * ly.f + W / 2;
-  const target = mod(cur + dir * rand(CFG.fleeMin, CFG.fleeMax) * W, ly.L);
+  const P = LVL(), li = Math.random() < P.farProb ? 1 : GL, ly = layers[li], cur = camX * ly.f + W / 2;
+  const target = mod(cur + dir * rand(P.flee[0], P.flee[1]) * W * (ly.f / layers[GL].f), ly.L);
   let best = 0, bd = 1e9;
   ly.trees.forEach((it, i) => { const d = Math.abs(wrapS(it.u * ly.L - target, ly.L)); if (d < bd) { bd = d; best = i; } });
-  Object.assign(ghost, { tree: best, side: Math.random() < .5 ? -1 : 1, yh: rand(.08, .32), state: 'hidden', t: 0, timeLeft: roundTime() });
+  Object.assign(ghost, { li, tree: best, side: Math.random() < .5 ? -1 : 1, yh: rand(P.yh[0], P.yh[1]) * (li === 1 ? .8 : 1), state: 'hidden', t: 0, timeLeft: roundTime(), peekHidden: false, peekT: rand(2, 4) });
 }
 
 /* ---------------- srnka ---------------- */
 function spawnDeer() {
-  const x = Math.random(), li = x < .25 ? 1 : (x < .7 ? 2 : 3), ly = layers[li];
+  const x = Math.random(), li = x < .25 ? 1 : (x < .55 ? 2 : (x < .8 ? 3 : 4)), ly = layers[li];
   let dir = Math.random() < .5 ? -1 : 1;
   const dist = rand(.9, 2.3) * W;
   if (Math.abs(W / 2 + dir * dist - ghost.ex) < W * .7) dir = -dir;
@@ -807,16 +864,16 @@ function updateDeer(dt) {
   if (deer.state === 'graze') {
     deer.nextHead -= dt;
     if (deer.nextHead <= 0) { deer.headTarget = deer.headTarget > 0 ? 0 : rand(.5, .8); deer.nextHead = deer.headTarget > 0 ? rand(1, 2.5) : rand(3, 7); }
-    const onC = running && Math.abs(deer.sx - W / 2) < W * .32;
-    deer.look = onC ? deer.look + dt : Math.max(0, deer.look - dt * .5);
-    if (deer.look > 2.2) deerAlert(.75);
+    // jakmile se objeví na obrazovce, zpozorní a uteče (nebude tak zakrývat strašidlo)
+    const seen = running && deer.sx + deer.sc * .7 > 0 && deer.sx - deer.sc * .7 < W;
+    if (seen) deerAlert(rand(.3, .5));
     if (Math.abs(deer.sx - W / 2) > W * 4.5) { deer.state = 'none'; deer.nextSpawn = time + rand(20, 45); }
   } else if (deer.state === 'alert') {
     deer.headTarget = 1;
     if (deer.t > deer.alertDur) deerFlee();
   } else if (deer.state === 'flee') {
     deer.run = Math.min(1, deer.run + dt * 4); deer.ph += dt * 2.3;
-    deer.vx = Math.min(W * 1.1, deer.vx + W * 2.4 * dt);
+    deer.vx = Math.min(W * (deer.li === 4 ? 1.6 : 1.1), deer.vx + W * (deer.li === 4 ? 3.4 : 2.4) * dt);
     deer.u = mod(deer.u + deer.face * deer.vx * dt / ly.L, 1);
     if (deer.t > .4 && (deer.sx < -deer.sc * 3 || deer.sx > W + deer.sc * 3)) { deer.state = 'none'; deer.nextSpawn = time + rand(25, 60); }
   }
@@ -897,21 +954,133 @@ function drawDeer(c) {
   c.restore();
 }
 
+/* ---------------- sova (návnada) ---------------- */
+const owls = []; let nextOwlSpawn = rand(6, 14);
+function spawnOwl() {
+  const x = Math.random(), li = x < .3 ? 1 : (x < .75 ? 2 : 3), ly = layers[li], cands = [];
+  for (const it of ly.items) {
+    if (!it.tree) continue;
+    const v = ly.vars[it.v]; if (!v || !v.perches || !v.perches.length) continue;
+    const sx = itemX(it, ly), ad = Math.abs(sx - W / 2);
+    if (ad < W * .8 || ad > W * 3) continue;
+    if (Math.abs(sx - ghost.ex) < W * .6 || owls.some(o => o.it === it)) continue;
+    const g = ly.gy + it.g0 * S;
+    for (let i = 0; i < v.perches.length; i += 2) { const py = g + v.perches[i + 1]; if (py > H * .14 && py < H * .6) cands.push([it, i]); }
+  }
+  if (!cands.length) return;
+  const [it, pi] = cands[Math.floor(Math.random() * cands.length)];
+  owls.push({ li, it, pi, state: 'away', t: 0, ht: 0, cd: 0, wasOn: true, face: Math.random() < .5 ? -1 : 1, sx: -9999, sy: 0, sc: ly.owlSc * S, blink: 0, blinkT: rand(1, 3) });
+}
+function owlLook(o) { if (o.state === 'away') { o.state = 'turn'; o.t = 0; } }
+function updateOwls(dt) {
+  if (!forestReady) return;
+  if (running && owls.length < LVL().owls && time > nextOwlSpawn) { spawnOwl(); nextOwlSpawn = time + rand(5, 12); }
+  for (let k = owls.length - 1; k >= 0; k--) {
+    const o = owls[k], ly = layers[o.li], v = ly.vars[o.it.v];
+    if (!v || !v.perches || o.pi >= v.perches.length) { owls.splice(k, 1); continue; }
+    o.sc = ly.owlSc * S;
+    o.sx = itemX(o.it, ly) + MIR * v.perches[o.pi] * o.it.ws; o.sy = ly.gy + o.it.g0 * S + v.perches[o.pi + 1];
+    const ey = o.sy - .87 * o.sc, xs = [o.sx - o.sc * .12, o.sx + o.sc * .12];
+    let on = o.sx > W * .12 && o.sx < W * .88 && !occludedAt(o.li, xs, ey, 2 * S);
+    o.pxT = (o.pxT || 0) - dt;
+    if (on) { if (o.pxT <= 0) { o.pxT = .2; o.pxOcc = pixelOccluded(o.li, xs, ey) || pixelOccluded(o.li, [o.sx], o.sy - .45 * o.sc); } on = !o.pxOcc; }
+    if (o.cd > 0) o.cd -= dt;
+    if (running && on && !o.wasOn && o.cd <= 0) owlLook(o);
+    o.wasOn = on; o.t += dt;
+    if (o.state === 'turn' && o.t > .35) { o.state = 'look'; o.t = 0; owlHoot(o); }
+    else if (o.state === 'look' && o.t > 2.6) { o.state = 'back'; o.t = 0; }
+    else if (o.state === 'back' && o.t > .4) { o.state = 'away'; o.t = 0; o.cd = rand(4, 8); }
+    o.ht += (((o.state === 'turn' || o.state === 'look') ? 1 : 0) - o.ht) * Math.min(1, dt * 7);
+    o.blinkT -= dt; if (o.blinkT <= 0) { o.blink = .15; o.blinkT = rand(1.2, 3.5); } if (o.blink > 0) o.blink -= dt;
+    if (Math.abs(o.sx - W / 2) > W * 4.5 && o.state === 'away') owls.splice(k, 1);
+  }
+}
+function drawOwl(c, o) {
+  const P = PAL[o.li], sc = o.sc; if (!P || o.sx < -sc * 2 || o.sx > W + sc * 2) return;
+  const ht = o.ht;
+  c.save(); c.translate(o.sx, o.sy); c.scale(o.face * sc, sc);
+  c.fillStyle = P.shade;
+  c.beginPath(); c.moveTo(-.05, 0); c.lineTo(.05, 0); c.lineTo(.08, .16); c.lineTo(-.08, .16); c.closePath(); c.fill();   // ocas
+  c.beginPath(); c.ellipse(0, -.38, .26, .4, 0, 0, 6.283); c.fill();                                                       // tělo
+  c.beginPath(); c.arc(0, -.86, .22, 0, 6.283); c.fill();                                                                  // hlava
+  c.beginPath(); c.moveTo(-.17, -.98); c.lineTo(-.2, -1.16); c.lineTo(-.06, -1.03); c.closePath(); c.fill();             // ouška
+  c.beginPath(); c.moveTo(.17, -.98); c.lineTo(.2, -1.16); c.lineTo(.06, -1.03); c.closePath(); c.fill();
+  c.strokeStyle = P.ink; c.lineWidth = .035;
+  c.beginPath(); c.ellipse(.03, -.36, .2, .33, .15, -1.2, 1.9); c.stroke();                                                 // křídlo
+  c.lineWidth = .025; c.globalAlpha = .7;
+  for (let i = 0; i < 4; i++) { const y = -.55 + i * .12; c.beginPath(); c.moveTo(-.1, y); c.lineTo(-.05, y + .05); c.moveTo(.06, y + .02); c.lineTo(.1, y + .07); c.stroke(); }
+  if (ht < .6) { c.globalAlpha = .6 * (1 - ht); c.beginPath(); c.moveTo(0, -1.02); c.lineTo(0, -.7); c.moveTo(-.1, -.95); c.lineTo(-.06, -.75); c.moveTo(.1, -.95); c.lineTo(.06, -.75); c.stroke(); }
+  if (ht > .05) {   // obličejový závoj a zobák, když se otočí k hráči
+    c.globalAlpha = .55 * ht; c.fillStyle = P.lit;
+    c.beginPath(); c.ellipse(-.085 * ht, -.86, .1 * ht, .13, 0, 0, 6.283); c.ellipse(.085 * ht, -.86, .1 * ht, .13, 0, 0, 6.283); c.fill();
+    c.globalAlpha = ht; c.fillStyle = P.ink; c.beginPath(); c.moveTo(-.025, -.82); c.lineTo(.025, -.82); c.lineTo(0, -.74); c.closePath(); c.fill();
+  }
+  c.globalAlpha = .5; c.strokeStyle = P.lit; c.lineWidth = .03; c.beginPath(); c.arc(0, -.86, .22, -1.9, -.4); c.stroke();
+  c.restore();
+}
+function drawOwlEyes(c, o) {
+  const a = smooth(.35, 1, o.ht); if (a <= .01 || o.sx < -50 || o.sx > W + 50) return;
+  const sc = o.sc, y = o.sy - .87 * sc, dx = .085 * o.ht * sc, r = .052 * sc;
+  c.save(); c.globalAlpha = a * .9; c.fillStyle = '#e48a2c'; c.shadowColor = 'rgba(240,140,40,.9)'; c.shadowBlur = 4 * S;
+  for (const s of [-1, 1]) { c.beginPath(); c.ellipse(o.sx + s * dx * o.face, y, r, o.blink > 0 ? r * .2 : r, 0, 0, 6.283); c.fill(); }
+  c.shadowBlur = 0; c.fillStyle = '#100804';
+  if (o.blink <= 0) for (const s of [-1, 1]) { c.beginPath(); c.arc(o.sx + s * dx * o.face, y, r * .45, 0, 6.283); c.fill(); }
+  c.restore();
+}
+
+/* ---------------- netopýr ---------------- */
+const bats = []; let nextBat = rand(10, 22), lastCamX = 0;
+function spawnBat() {
+  const li = 1 + Math.floor(Math.random() * 3), dir = Math.random() < .5 ? 1 : -1;
+  bats.push({ li, x: dir > 0 ? -30 : W + 30, y: rand(.1, .5) * H, vx: dir * W / rand(1.4, 2.6), vy: 0, t: 0, ph: Math.random() * 6, sc: [0, .5, .75, 1][li] * rand(.85, 1.15) });
+  batSqueak(dir > 0 ? -.8 : .8);
+}
+function updateBats(dt) {
+  const dcam = camX - lastCamX; lastCamX = camX;
+  if (running && time > nextBat) { spawnBat(); nextBat = time + rand(14, 40); }
+  for (let k = bats.length - 1; k >= 0; k--) {
+    const b = bats[k]; b.t += dt;
+    if (Math.random() < dt * 2.5) b.vy = rand(-1, 1) * 90 * S;
+    b.x += b.vx * dt - dcam * layers[b.li].f;
+    b.y += (b.vy + Math.sin(b.t * 5 + b.ph) * 50 * S) * dt;
+    if (b.t > .6 && (b.x < -80 || b.x > W + 80)) bats.splice(k, 1);
+  }
+}
+function drawBat(c, b) {
+  const P = PAL[b.li]; if (!P) return;
+  const s = 11 * S * b.sc, fl = Math.sin(b.t * 62 + b.ph), dir = b.vx > 0 ? 1 : -1;
+  c.save(); c.translate(b.x, b.y); c.scale(dir, 1); c.fillStyle = P.ink;
+  for (const side of [-1, 1]) {
+    const tx = side * s, ty = -fl * s * .75;
+    c.beginPath(); c.moveTo(0, -s * .08);
+    c.quadraticCurveTo(side * s * .5, ty * .9 - s * .15, tx, ty);
+    c.lineTo(side * s * .75, ty * .5 + s * .14); c.lineTo(side * s * .5, ty * .35 + s * .05);
+    c.lineTo(side * s * .28, ty * .2 + s * .16); c.lineTo(0, s * .1); c.closePath(); c.fill();
+  }
+  c.beginPath(); c.ellipse(0, 0, s * .1, s * .2, 0, 0, 6.283); c.fill();
+  c.beginPath(); c.moveTo(-s * .06, -s * .22); c.lineTo(-s * .03, -s * .32); c.lineTo(0, -s * .2); c.lineTo(s * .03, -s * .32); c.lineTo(s * .06, -s * .22); c.fill();
+  c.restore();
+}
+
 /* ---------------- update ---------------- */
-let fpsAcc = 0, fpsN = 0, fps = 60, autoQChecked = false;
+let fpsAcc = 0, fpsN = 0, fps = 60, autoQChecked = false, windG = 0;
 function update(dt) {
   time += dt;
+  windG = Math.sin(time * .23) * .5 + Math.sin(time * .61 + 1.3) * .35 + Math.sin(time * 1.7 + .4) * .15;
   if (!drag.on) { camX += vel * dt; vel *= Math.exp(-dt * CFG.friction); if (Math.abs(vel) < 2) vel = 0; }
   if (keys.left) vel = -1100; if (keys.right) vel = 1100;
   if (!running && !drag.on) camX += 14 * dt;
 
   ghost.blinkT -= dt;
-  if (ghost.blinkT <= 0) { ghost.blink = .13; ghost.blinkT = rand(1.8, 5); }
+  { const P = LVL(); if (ghost.blinkT <= 0) { ghost.blink = P.blinkDur; ghost.blinkT = rand(P.blinkGap[0], P.blinkGap[1]); }
+    // od 6. úrovně se strašidlo občas celé schová za kmen
+    if (ghost.state === 'hidden' && P.peek > 0) { ghost.peekT -= dt; if (ghost.peekT <= 0) { ghost.peekHidden = !ghost.peekHidden; ghost.peekT = ghost.peekHidden ? rand(.6, 1.4) * P.peek / .3 : rand(1.5, 3.5); } }
+    else ghost.peekHidden = false; }
   if (ghost.blink > 0) ghost.blink -= dt;
 
   const a = ghostAnchor();
   ghost.edge = a.edge; ghost.ex = a.edge + ghost.side * 4 * S; ghost.ey = a.y;
-  const d = Math.abs(ghost.ex - W / 2) / W;
+  const d = Math.abs(ghost.ex - W / 2) / W * (layers[GL].f / layers[ghost.li].f);
   let pT;
   if (ghost.state === 'hidden' || ghost.state === 'reveal') pT = clamp((CFG.dMax - d) / (CFG.dMax - CFG.dVisible), 0, 1);
   else if (ghost.state === 'caught') pT = 1; else pT = .3;
@@ -919,8 +1088,10 @@ function update(dt) {
 
   if (running && forestReady) {
     if (ghost.state === 'hidden') {
-      ghost.occl = eyesOccluded();
-      if (ghost.ex > W * .04 && ghost.ex < W * .96 && !ghost.occl) {
+      ghost.pxT = (ghost.pxT || 0) - dt;
+      if (ghost.pxT <= 0) { ghost.pxT = .2; ghost.pxOcc = ghost.ex > 0 && ghost.ex < W && pixelOccluded(ghost.li, [ghost.edge + ghost.side * 1.5 * S, ghost.edge + ghost.side * 6.5 * S], ghost.ey); }
+      ghost.occl = eyesOccluded() || ghost.pxOcc;
+      if (ghost.ex > W * .04 && ghost.ex < W * .96 && !ghost.occl && !ghost.peekHidden) {
         ghost.timeLeft -= dt;
         if (ghost.timeLeft <= 0) { ghost.state = 'reveal'; ghost.t = 0; sfxLaugh(); }
       }
@@ -931,7 +1102,7 @@ function update(dt) {
       else if (ghost.state === 'caught' && ghost.t > 1.1) relocate(Math.random() < .5 ? -1 : 1);
     }
   }
-  updateDeer(dt);
+  updateDeer(dt); updateOwls(dt); updateBats(dt);
   updateMusic();
   for (let i = fx.length - 1; i >= 0; i--) { fx[i].t += dt; if (fx[i].t > fx[i].d) fx.splice(i, 1); }
 
@@ -946,9 +1117,15 @@ function drawItem(c, ly, it, off) {
   const v = ly.vars[it.v]; if (!v || !v.spr) return;
   const sp = v.spr, L = ly.L, base = mod(it.u * L - off, L), g = ly.gy + it.g0 * S, w = sp.w * it.ws;
   for (const x of [base, base - L, base + L]) {
-    const x0 = x + sp.ox * it.ws;
-    if (x0 > W || x0 + w < 0) continue;
-    c.drawImage(sp.cv, x0, g + sp.oy, w, sp.h);
+    if (x + v.bx1 * it.ws < 0 || x + v.bx0 * it.ws > W) continue;
+    c.drawImage(sp.cv, x + sp.ox * it.ws, g + sp.oy, w, sp.h);
+    for (const o of v.sways) {   // větve pohupované větrem
+      const s2 = o.spr, px = x + MIR * o.px * it.ws, py = g + o.py;
+      const ang = MIR * o.amp * (Math.sin(time * o.fr + o.ph + it.u * 40) * .6 + windG * .7);
+      c.save(); c.translate(px, py); c.rotate(ang);
+      c.drawImage(s2.cv, (s2.ox - MIR * o.px) * it.ws, s2.oy - o.py, s2.w * it.ws, s2.h);
+      c.restore();
+    }
   }
 }
 function drawGround(c, ly, li, off) {
@@ -981,6 +1158,7 @@ function renderLayer(li) {
   drawGround(c, ly, li, off);
   if (!ly.vars.length) return;
   for (const it of ly.items) if (it.tree) drawItem(c, ly, it, off);
+  for (const o of owls) if (o.li === li) drawOwl(c, o);
   if (deer.state !== 'none' && deer.li === li) drawDeer(c);
   for (const it of ly.items) if (!it.tree) drawItem(c, ly, it, off);
   drawGrass(c, ly, li, off);
@@ -1096,7 +1274,9 @@ function draw() {
 
   for (let i = 0; i < layers.length; i++) {
     ctx.drawImage(layers[i].cv, 0, 0, W, H);
-    if (i === GL && ghost.state === 'hidden' && forestReady) {
+    for (const o of owls) if (o.li === i) drawOwlEyes(ctx, o);
+    for (const b of bats) if (b.li === i) drawBat(ctx, b);
+    if (i === ghost.li && ghost.state === 'hidden' && forestReady && !ghost.peekHidden) {
       const r = 2 * S * eyeSize();
       drawEyes(ctx, ghost.edge + ghost.side * 1.5 * S, ghost.edge + ghost.side * 6.5 * S, ghost.ey, r, eyeAlpha());
     }
@@ -1198,7 +1378,7 @@ function updateMusic() {
     $('debug').textContent =
       `vzdálenost: ${(Math.abs(ghost.ex - W / 2) / W).toFixed(2)} obr.   blízkost: ${prox.toFixed(2)}   ${fps.toFixed(0)} fps\n` +
       `stav: ${ghost.state}${ghost.occl ? ' (zakryté)' : ''}   čas: ${ghost.timeLeft.toFixed(1)} s   úroveň: ${level + 1}\n` +
-      `srnka: ${deer.state}${deer.state === 'graze' ? ' (pozorována ' + deer.look.toFixed(1) + ' s)' : ''}\n` +
+      `vrstva: ${ghost.li}${ghost.peekHidden ? '  (schované za kmenem)' : ''}   srnka: ${deer.state}${deer.state !== 'none' ? ' v' + deer.li : ''}   sovy: ${owls.map(o => o.state + ' v' + o.li).join(', ') || '—'}   netopýři: ${bats.length}\n` +
       (procOn ? `takt: ${((step / 8) | 0) + 1}/16\n` : '') +
       tracks.map((t, i) => `${String(i + 1).padStart(2)} ${'█'.repeat(Math.round(t.level * 12)).padEnd(12, '·')} ${t.name}`).join('\n');
   }
@@ -1445,8 +1625,8 @@ function cricketTrain(t0, cr) {
   }
   return n * gap;
 }
-function owl(t, pan) {
-  const out = panNode(amb, pan), wet = G(revIn, .6);
+function owl(t, pan, bus) {
+  const out = panNode(bus || amb, pan), wet = G(revIn, .6);
   const note = (st, dur, f0, f1, vib) => {
     const g = AC.createGain(); env(g, t + st, .06, .03, dur);
     const f = lp(g, 900); g.connect(out); g.connect(wet);
@@ -1463,6 +1643,11 @@ function crack(t, pan, v) {
     const g = AC.createGain(); env(g, t + dt, .001, .05 * v * k, .04); bp.connect(g); g.connect(out); g.connect(wet);
     noiseSrc(t + dt, .05, bp);
   }
+}
+function owlHoot(o) { if (!AC || AC.state !== 'running') return; owl(AC.currentTime + .05, clamp(o.sx / W * 2 - 1, -1, 1), G(master, .5)); }
+function batSqueak(pan) {
+  if (!AC || AC.state !== 'running') return; const t0 = AC.currentTime + .05, out = panNode(amb, pan);
+  for (let i = 0; i < 4; i++) { const t = t0 + i * rand(.07, .14), g = G(out); env(g, t, .002, .006, .025); const o = osc('sine', rand(7000, 9000), t, t + .04, g); o.frequency.exponentialRampToValueAtTime(5000, t + .03); }
 }
 /* srnka */
 function sfxSnort(pan) {
@@ -1520,20 +1705,23 @@ addEventListener('keyup', e => { if (e.key === 'ArrowLeft') keys.left = false; i
 function tap(x, y) {
   if (!running || !forestReady) return;
   const hitR = Math.max(24, 36 * S);
-  const canHit = (ghost.state === 'hidden' && !ghost.occl) || (ghost.state === 'reveal' && ghost.t < .5);
+  const canHit = (ghost.state === 'hidden' && !ghost.occl && !ghost.peekHidden) || (ghost.state === 'reveal' && ghost.t < .5);
   if (canHit && Math.hypot(x - ghost.ex, y - ghost.ey) < hitR) {
     ghost.state = 'caught'; ghost.t = 0; score++;
-    if (score % 3 === 0) { level++; showMsg('mám tě! · úroveň ' + (level + 1), 1600); } else showMsg('mám tě!', 1100);
-    $('score').textContent = '👁 ' + score;
+    if (score % 3 === 0 && level < MAX_LEVEL - 1) { level++; showMsg(level === MAX_LEVEL - 1 ? 'mám tě! · úroveň ' + MAX_LEVEL + ' · maximum' : 'mám tě! · úroveň ' + (level + 1), 1800); }
+    else showMsg('mám tě!', 1100);
+    updateScore();
     fx.push({ type: 'flash', t: 0, d: .4 }); sfxCaught();
     return;
   }
+  for (const o of owls) if (Math.abs(x - o.sx) < o.sc * .6 + 10 * S && y > o.sy - o.sc * 1.25 - 10 * S && y < o.sy + 10 * S) { owlLook(o); return; }
   if ((deer.state === 'graze' || deer.state === 'alert') && Math.abs(x - deer.sx) < deer.sc * 1.0 && y > deer.sy - deer.sc * 1.8 && y < deer.sy + 8 * S) {
     if (deer.state === 'graze') deerAlert(.12);
     return;
   }
   fx.push({ type: 'ring', x, y, t: 0, d: .5 }); sfxMiss();
 }
+function updateScore() { $('score').textContent = '👁 ' + score + '  ·  úr. ' + (level + 1) + (level === MAX_LEVEL - 1 ? ' max' : ''); }
 function toggleDebug() { debug = !debug; $('debug').style.display = debug ? 'block' : 'none'; }
 function cycleStyle() { const k = STYLE_KEYS[(STYLE_KEYS.indexOf(styleKey) + 1) % STYLE_KEYS.length]; applyStyle(k); showMsg(STYLES[k].name + ' · ' + STYLES[k].sub, 1200); }
 function setQuality(q) {
@@ -1569,6 +1757,7 @@ for (const k of STYLE_KEYS) {
 }
 $('qBtn').textContent = 'Kvalita: ' + (quality === 'high' ? 'vysoká' : 'nízká');
 $('ambBtn').textContent = 'Zvuky lesa: ' + (ambOn ? 'zap' : 'vyp');
+updateScore();
 
 /* ---------------- start ---------------- */
 resize();
